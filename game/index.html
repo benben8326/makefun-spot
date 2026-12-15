@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Twin Peaks Bakery — Spot the Difference</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:Georgia,serif;background:#1d1430;color:#fff7e6}
+header{display:flex;justify-content:space-between;align-items:center;padding:14px 22px;background:linear-gradient(90deg,#3b1d5e,#7c2d52)}
+h1{margin:0;font-size:28px;letter-spacing:.5px}.sub{opacity:.85;font-size:14px}
+.bar{display:flex;gap:12px;align-items:center;padding:10px 22px;background:#2a1b47;flex-wrap:wrap}
+.pill{background:#fff7e6;color:#3b1d5e;border-radius:999px;padding:6px 14px;font-weight:bold}
+button{background:#ffb347;border:0;border-radius:999px;padding:8px 16px;font-weight:bold;cursor:pointer}button:hover{background:#ffd08a}
+.wrap{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px 22px}
+figure{margin:0}figcaption{text-align:center;padding:6px;opacity:.9}
+canvas{width:100%;height:auto;border:4px solid #ffb347;border-radius:14px;cursor:crosshair;background:#87ceeb}
+#msg{text-align:center;font-size:20px;min-height:28px;padding-bottom:14px}
+@media(max-width:800px){.wrap{grid-template-columns:1fr}}
+</style></head><body>
+<header><div><h1>🏔️ Twin Peaks Bakery</h1><div class="sub">Spot the difference — click either picture where they differ!</div></div>
+<div class="pill" id="level">Level 1 · Bakery Dawn</div></header>
+<div class="bar"><span class="pill" id="remain">Differences left: 7</span><span class="pill" id="found">Found: 0 / 7</span>
+<span class="pill" id="score">Score: 0</span><span class="pill" id="time">Time: 0:00</span><span class="pill" id="mist">Mistakes: 0</span>
+<button id="hint">💡 Hint (3)</button><button id="next">Next scene ▶</button><button id="reset">↺ Restart</button></div>
+<div class="wrap"><figure><canvas id="a" width="640" height="480"></canvas><figcaption>Original</figcaption></figure>
+<figure><canvas id="b" width="640" height="480"></canvas><figcaption>Twin</figcaption></figure></div>
+<div id="msg">Find all 7 differences. Wrong clicks cost 25 points.</div>
+<script>
+// Three hand-drawn procedural scenes. Each difference: [x,y,r,label] in 640x480 space.
+const SCENES=[
+{name:"Bakery Dawn",sky:["#2b1055","#ff9a76"],ground:"#5b3a6e",diffs:[[110,90,34,"moon→sun"],[520,70,30,"extra star"],[320,180,36,"chimney smoke"],[180,300,40,"window light"],[450,320,38,"cat colour"],[90,410,36,"flower count"],[560,420,34,"sign arrow"]]},
+{name:"Harbor Noon",sky:["#56ccf2","#e0f7fa"],ground:"#1565c0",diffs:[[90,80,32,"cloud shape"],[540,100,30,"gull missing"],[250,220,38,"sail stripe"],[420,260,36,"boat flag"],[150,360,40,"buoy colour"],[500,390,36,"fish jump"],[330,430,34,"wave crest"]]},
+{name:"Forest Dusk",sky:["#134e5e","#f9d976"],ground:"#1b4332",diffs:[[120,90,32,"fireflies"],[500,80,30,"owl eyes"],[300,200,38,"mushroom spots"],[180,320,40,"fox tail"],[460,330,36,"lantern glow"],[90,420,36,"fern frond"],[560,430,34,"stone rune"]]}];
+let si=0,found=new Set(),score=0,mist=0,hints=3,sec=0,timer=null,hintAt=null;
+const A=document.getElementById('a'),B=document.getElementById('b');
+function rng(s){return()=>{s=(s*1103515245+12345)%2147483648;return s/2147483648}}
+function draw(cv,variant){
+ const c=cv.getContext('2d'),S=SCENES[si],R=rng(42+si*7);
+ let g=c.createLinearGradient(0,0,0,480);g.addColorStop(0,S.sky[0]);g.addColorStop(1,S.sky[1]);c.fillStyle=g;c.fillRect(0,0,640,480);
+ // stars / sparkles
+ c.fillStyle='rgba(255,255,255,.9)';for(let i=0;i<50;i++){let x=R()*640,y=R()*220;c.beginPath();c.arc(x,y,1.6,0,7);c.fill()}
+ // mountains
+ c.fillStyle='rgba(40,30,80,.55)';c.beginPath();c.moveTo(0,330);[90,210,300,430,540,640].forEach((x,i)=>c.lineTo(x,i%2?190:270));c.lineTo(640,480);c.lineTo(0,480);c.fill();
+ c.fillStyle=S.ground;c.fillRect(0,360,640,120);
+ // houses / trees row
+ for(let i=0;i<5;i++){let x=40+i*125;c.fillStyle=['#ff8fa3','#ffd166','#8ecae6','#b8f1cc','#f4a261'][i];c.fillRect(x,280,84,90);
+  c.fillStyle='#6d2e46';c.beginPath();c.moveTo(x-8,282);c.lineTo(x+42,232);c.lineTo(x+92,282);c.fill();
+  c.fillStyle='#fff3b0';c.fillRect(x+14,305,20,24);c.fillRect(x+50,305,20,24);c.fillStyle='#5a189a';c.fillRect(x+32,332,20,38)}
+ // difference objects: drawn differently per variant
+ S.diffs.forEach((d,i)=>{let[x,y]=d;c.save();c.translate(x,y);
+  if(i===0){c.fillStyle=variant?'#ffd60a':'#f8f9fa';c.beginPath();c.arc(0,0,variant?24:20,0,7);c.fill();
+   if(!variant){c.fillStyle=S.sky[0];c.beginPath();c.arc(10,-6,17,0,7);c.fill()}}
+  else if(i===1){if(!variant){c.fillStyle='#fff';c.font='30px serif';c.fillText('★',-14,10)}else{c.fillStyle='#fff';c.font='30px serif';c.fillText('☁',-16,10)}}
+  else if(i===2){c.fillStyle=variant?'#ff6b6b':'#4ecdc4';c.beginPath();c.arc(0,0,22,0,7);c.fill();c.fillStyle='#fff';c.font='bold 20px serif';c.fillText(variant?'♥':'♣',-9,7)}
+  else if(i===3){c.fillStyle=variant?'#22223b':'#ffe66d';c.fillRect(-22,-16,44,32);c.strokeStyle='#fff';c.strokeRect(-22,-16,44,32)}
+  else if(i===4){c.font='42px serif';c.fillText(variant?'🐈‍⬛':'🐈',-22,16)}
+  else if(i===5){c.font='34px serif';c.fillText(variant?'🌻🌻':'🌻',-24,12)}
+  else{c.fillStyle=variant?'#06d6a0':'#ef476f';c.beginPath();c.moveTo(-24,-12);c.lineTo(14,-12);c.lineTo(14,-24);c.lineTo(30,0);c.lineTo(14,24);c.lineTo(14,12);c.lineTo(-24,12);c.fill()}
+  c.restore()});
+ // found markers on both
+ found.forEach(i=>{let[x,y,r]=S.diffs[i];c.strokeStyle='#00ff88';c.lineWidth=5;c.beginPath();c.arc(x,y,r,0,7);c.stroke();
+  c.fillStyle='#00ff88';c.font='bold 22px sans-serif';c.fillText('✓',x+r-8,y-r+6)});
+ if(hintAt!==null&&!found.has(hintAt)){let[x,y,r]=S.diffs[hintAt];c.strokeStyle='#ffff00';c.lineWidth=4;c.setLineDash([8,6]);c.beginPath();c.arc(x,y,r+10,0,7);c.stroke();c.setLineDash([])}
+}
+function render(){draw(A,0);draw(B,1);const S=SCENES[si];
+ document.getElementById('remain').textContent='Differences left: '+(S.diffs.length-found.size);
+ document.getElementById('found').textContent='Found: '+found.size+' / '+S.diffs.length;
+ document.getElementById('score').textContent='Score: '+score;
+ document.getElementById('mist').textContent='Mistakes: '+mist;
+ document.getElementById('level').textContent='Level '+(si+1)+' · '+S.name;
+ document.getElementById('hint').textContent='💡 Hint ('+hints+')';}
+function click(cv,e){const r=cv.getBoundingClientRect(),x=(e.clientX-r.left)*640/r.width,y=(e.clientY-r.top)*480/r.height,S=SCENES[si];
+ let hit=S.diffs.findIndex((d,i)=>!found.has(i)&&Math.hypot(x-d[0],y-d[1])<=d[2]);
+ if(hit>=0){found.add(hit);score+=100;hintAt=null;beep(880);
+  document.getElementById('msg').textContent='✓ Found: '+S.diffs[hit][3]+'  (+100)';
+  if(found.size===S.diffs.length){score+=Math.max(0,300-sec*2);document.getElementById('msg').textContent='🎉 Scene complete! Bonus added. Press Next scene.';clearInterval(timer)}}
+ else{mist++;score=Math.max(0,score-25);beep(180);document.getElementById('msg').textContent='✗ Not there — 25 points.'}
+ render()}
+let AC;function beep(f){try{AC=AC||new(window.AudioContext||webkitAudioContext)();let o=AC.createOscillator(),g=AC.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g).connect(AC.destination);o.start();g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+.25);o.stop(AC.currentTime+.26)}catch(e){}}
+A.onclick=e=>click(A,e);B.onclick=e=>click(B,e);
+document.addEventListener('keydown',e=>{if(e.key==='h')hint();if(e.key==='n')next();if(e.key==='r')reset()});
+function hint(){if(hints<=0)return;let left=SCENES[si].diffs.map((d,i)=>i).filter(i=>!found.has(i));if(!left.length)return;hints--;hintAt=left[0];score=Math.max(0,score-50);render()}
+function start(){found=new Set();sec=0;hintAt=null;clearInterval(timer);
+ timer=setInterval(()=>{sec++;document.getElementById('time').textContent='Time: '+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')},1000);render()}
+function next(){si=(si+1)%SCENES.length;hints=3;start();document.getElementById('msg').textContent='New scene: '+SCENES[si].name+'. Find 7 differences!'}
+function reset(){score=0;mist=0;hints=3;start()}
+document.getElementById('hint').onclick=hint;document.getElementById('next').onclick=next;document.getElementById('reset').onclick=reset;
+start();
+</script></body></html>
